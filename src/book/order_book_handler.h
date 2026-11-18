@@ -32,7 +32,7 @@ class OrderBookHandler {
 
   void OnAddOrderMessage(const itch::AddOrderMessage& message) {
     order_table_.Insert(message.reference_number, message.price, message.shares,
-                        message.buy_sell_indicator);
+                        message.stock_locate, message.buy_sell_indicator);
     if (message.buy_sell_indicator == itch::BuySellIndicator::kBuy) {
       books_[message.stock_locate].bid.Add(message.price, message.shares);
     } else {
@@ -43,6 +43,12 @@ class OrderBookHandler {
   void OnCancelOrderMessage(const itch::CancelOrderMessage& message) {
     OrderEntry order =
         order_table_.Reduce(message.reference_number, message.shares);
+    if (order.stock_locate != message.stock_locate) {
+      throw std::runtime_error(
+          "Stock locate of cancel order message does not equal that of the "
+          "order entry.");
+    }
+
     if (order.buy_sell_indicator == itch::BuySellIndicator::kBuy) {
       books_[message.stock_locate].bid.Reduce(order.price, message.shares);
     } else {
@@ -53,6 +59,12 @@ class OrderBookHandler {
   void OnExecuteOrderMessage(const itch::ExecuteOrderMessage& message) {
     OrderEntry order =
         order_table_.Reduce(message.reference_number, message.shares);
+    if (order.stock_locate != message.stock_locate) {
+      throw std::runtime_error(
+          "Stock locate of execute order message does not equal that of the "
+          "order entry.");
+    }
+
     if (order.buy_sell_indicator == itch::BuySellIndicator::kBuy) {
       books_[message.stock_locate].bid.Reduce(order.price, message.shares);
     } else {
@@ -62,6 +74,12 @@ class OrderBookHandler {
 
   void OnDeleteOrderMessage(const itch::DeleteOrderMessage& message) {
     OrderEntry order = order_table_.Delete(message.reference_number);
+    if (order.stock_locate != message.stock_locate) {
+      throw std::runtime_error(
+          "Stock locate of delete order message does not equal that of the "
+          "order entry.");
+    }
+
     if (order.buy_sell_indicator == itch::BuySellIndicator::kBuy) {
       books_[message.stock_locate].bid.Reduce(order.price, order.shares);
     } else {
@@ -71,8 +89,15 @@ class OrderBookHandler {
 
   void OnReplaceOrderMessage(const itch::ReplaceOrderMessage& message) {
     OrderEntry order = order_table_.Delete(message.original_reference_number);
+    if (order.stock_locate != message.stock_locate) {
+      throw std::runtime_error(
+          "Stock locate of replace order message does not equal that of the "
+          "order entry.");
+    }
+
     order_table_.Insert(message.new_reference_number, message.price,
-                        message.shares, order.buy_sell_indicator);
+                        message.shares, message.stock_locate,
+                        order.buy_sell_indicator);
     if (order.buy_sell_indicator == itch::BuySellIndicator::kBuy) {
       books_[message.stock_locate].bid.Reduce(order.price, order.shares);
       books_[message.stock_locate].bid.Add(message.price, message.shares);
@@ -98,6 +123,11 @@ class OrderBookHandler {
   [[nodiscard]] std::vector<PriceLevel> TopNAsk(uint16_t stock_locate,
                                                 std::size_t n) const {
     return books_[stock_locate].ask.GetTopN(n);
+  }
+
+  template <typename Visitor>
+  void ForEachOrder(Visitor&& visit) const {
+    order_table_.ForEach(visit);
   }
 
  private:

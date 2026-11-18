@@ -12,6 +12,17 @@ as their first argument.
 |-------------|--------------------------------|------------------------------------------------------------------------------------------------------------|
 | `counter`   | `src/tools/message_counter.cc` | Prints how many messages of each type were in the binary. |
 | `orderbook` | `src/tools/order_book.cc`      | Builds the book for every symbol and prints the top 5 levels of one ticker (second argument, e.g. `AAPL`) at fixed times of day. |
+| `bookcheck` | `src/tools/book_check.cc`      | Replays the whole day and checks book invariants: no crossed book lasting over 100 ms while trading and order table == price levels. Exits 1 on any violation. |
+| `booksnapshot` | `src/tools/book_snapshot.cc` | Prints the top 5 levels of every stock, hourly 04:00–20:00, at 09:30 and at end of file. Same format as `scripts/reference_book.py`, so the two can be diffed. |
+
+`scripts/reference_book.py` is an independent, deliberately simple Python
+reference book to compare with the C++ code.
+
+```sh
+python3 scripts/reference_book.py data/12302019.NASDAQ_ITCH50 > ref.txt
+./build/release/booksnapshot data/12302019.NASDAQ_ITCH50 > cpp.txt
+diff ref.txt cpp.txt && echo identical
+```
 
 ## Prerequisites
 

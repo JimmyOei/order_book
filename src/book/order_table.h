@@ -21,6 +21,7 @@ struct OrderEntry {
   uint64_t reference_number;
   uint32_t price;
   uint32_t shares;
+  uint16_t stock_locate;
   itch::BuySellIndicator buy_sell_indicator;
 };
 static_assert(sizeof(OrderEntry) == 24);
@@ -43,6 +44,7 @@ class OrderTable {
   }
 
   void Insert(uint64_t reference_number, uint32_t price, uint32_t shares,
+              uint16_t stock_locate,
               itch::BuySellIndicator buy_sell_indicator) {
     if (reference_number == 0) {
       throw std::runtime_error(
@@ -58,6 +60,7 @@ class OrderTable {
     orders_[index] = OrderEntry{.reference_number = reference_number,
                                 .price = price,
                                 .shares = shares,
+                                .stock_locate = stock_locate,
                                 .buy_sell_indicator = buy_sell_indicator};
     active_slots_++;
 
@@ -133,6 +136,17 @@ class OrderTable {
     }
 
     return orders_[index];
+  }
+
+  template <typename Visitor>
+  void ForEach(Visitor&& visit) const {
+    for (const OrderEntry& order : orders_) {
+      if (order.reference_number == 0) {
+        continue;
+      }
+
+      visit(order);
+    }
   }
 
  private:

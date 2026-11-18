@@ -55,6 +55,14 @@ add_executable(orderbook src/tools/order_book.cc)
 target_link_libraries(orderbook PRIVATE ob_options)
 target_include_directories(orderbook PRIVATE src)
 
+add_executable(bookcheck src/tools/book_check.cc)
+target_link_libraries(bookcheck PRIVATE ob_options)
+target_include_directories(bookcheck PRIVATE src)
+
+add_executable(booksnapshot src/tools/book_snapshot.cc)
+target_link_libraries(booksnapshot PRIVATE ob_options)
+target_include_directories(booksnapshot PRIVATE src)
+
 enable_testing()
 
 # ---------------------------------------------------------------------------

@@ -120,6 +120,16 @@ Bytes OrderReplaceBody() {
   return body;
 }
 
+// 'H' (25 bytes)
+Bytes TradingActionBody(char state = 'T') {
+  Bytes body = Header('H');
+  AppendText(body, {kStock.data(), kStock.size()});  // 11 stock
+  AppendText(body, std::string_view(&state, 1));     // 19 trading state
+  AppendText(body, " ");                             // 20 reserved
+  AppendText(body, "LUDP");                          // 21 reason
+  return body;
+}
+
 // Any message type the parser validates but doesn't decode, padded with
 // zeros to `length` bytes. E.g. 'S' (12) or 'I' (50, the longest).
 Bytes OpaqueBody(char type, std::size_t length) {
@@ -154,12 +164,17 @@ class RecordingHandler {
     replace_orders.push_back(message);
   }
 
+  void OnTradingActionMessage(const itch::TradingActionMessage& message) {
+    trading_actions.push_back(message);
+  }
+
   std::vector<unsigned char> types;
   std::vector<itch::AddOrderMessage> add_orders;
   std::vector<itch::CancelOrderMessage> cancel_orders;
   std::vector<itch::ExecuteOrderMessage> execute_orders;
   std::vector<itch::DeleteOrderMessage> delete_orders;
   std::vector<itch::ReplaceOrderMessage> replace_orders;
+  std::vector<itch::TradingActionMessage> trading_actions;
 };
 
 // Parses `input` in one call and returns what the handler received.
@@ -187,6 +202,7 @@ TEST(TestHelpersTest, BuildersMatchSpecLengths) {
   EXPECT_EQ(OrderCancelBody().size(), 23U);
   EXPECT_EQ(OrderDeleteBody().size(), 19U);
   EXPECT_EQ(OrderReplaceBody().size(), 35U);
+  EXPECT_EQ(TradingActionBody().size(), 25U);
 }
 
 TEST(ParserTest, DecodesAddOrder) {
@@ -281,6 +297,28 @@ TEST(ParserTest, DecodesOrderReplace) {
   EXPECT_EQ(replace.price, kPrice);
 }
 
+TEST(ParserTest, DecodesTradingAction) {
+  const RecordingHandler handler = ParseOne(TradingActionBody('H'));
+
+  ASSERT_EQ(handler.trading_actions.size(), 1U);
+  const itch::TradingActionMessage& action = handler.trading_actions[0];
+  EXPECT_EQ(action.stock_locate, kLocate);
+  EXPECT_EQ(action.timestamp, kTimestamp);
+  EXPECT_EQ(action.state, itch::TradingState::kHalted);
+}
+
+TEST(ParserTest, DecodesEveryTradingState) {
+  const RecordingHandler handler = ParseAll(
+      Concat({Frame(TradingActionBody('H')), Frame(TradingActionBody('P')),
+              Frame(TradingActionBody('Q')), Frame(TradingActionBody('T'))}));
+
+  ASSERT_EQ(handler.trading_actions.size(), 4U);
+  EXPECT_EQ(handler.trading_actions[0].state, itch::TradingState::kHalted);
+  EXPECT_EQ(handler.trading_actions[1].state, itch::TradingState::kPaused);
+  EXPECT_EQ(handler.trading_actions[2].state, itch::TradingState::kQuotation);
+  EXPECT_EQ(handler.trading_actions[3].state, itch::TradingState::kTrading);
+}
+
 TEST(ParserTest, IgnoresMessageTypesItDoesNotDecode) {
   const RecordingHandler handler = ParseOne(OpaqueBody('S', 12));
 
@@ -290,6 +328,7 @@ TEST(ParserTest, IgnoresMessageTypesItDoesNotDecode) {
   EXPECT_TRUE(handler.cancel_orders.empty());
   EXPECT_TRUE(handler.delete_orders.empty());
   EXPECT_TRUE(handler.replace_orders.empty());
+  EXPECT_TRUE(handler.trading_actions.empty());
 }
 
 TEST(ParserTest, ParsesSeveralMessagesInOneBuffer) {
@@ -387,6 +426,10 @@ TEST(ParserTest, ThrowsOnLengthAboveMaximum) {
 
 TEST(ParserTest, ThrowsOnInvalidSide) {
   EXPECT_THROW(ParseOne(AddOrderBody('A', 'Z')), std::runtime_error);
+}
+
+TEST(ParserTest, ThrowsOnInvalidTradingState) {
+  EXPECT_THROW(ParseOne(TradingActionBody('Z')), std::runtime_error);
 }
 
 }  // namespace

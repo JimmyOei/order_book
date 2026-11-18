@@ -193,6 +193,24 @@ class Parser {
           handler_.OnReplaceOrderMessage(message);
         }
         return;
+      case 'H':
+        if constexpr (requires(const TradingActionMessage& m) {
+                        handler_.OnTradingActionMessage(m);
+                      }) {
+          TradingActionMessage message;
+          message.timestamp = ReadBe48(&buf[5]);
+          message.stock_locate = ReadBe16(&buf[1]);
+
+          if (buf[19] != 'H' && buf[19] != 'P' && buf[19] != 'Q' &&
+              buf[19] != 'T') {
+            throw std::runtime_error(
+                "Invalid Trading State for Stock Trading Action message.");
+          }
+          message.state = static_cast<TradingState>(buf[19]);
+
+          handler_.OnTradingActionMessage(message);
+        }
+        return;
       default:
         return;
     }

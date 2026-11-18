@@ -4,7 +4,8 @@
  * Unit tests for book::OrderTable.
  *
  * Layout tests use a capacity-8 table (grows at 6 entries, so they stay at 5
- * or fewer). Home slots for capacity 8, i.e. Hash(ref) = (ref * 2^64/phi) >> 61:
+ * or fewer). Home slots for capacity 8, i.e. Hash(ref) = (ref * 2^64/phi) >>
+ * 61:
  *
  *   slot 0: 5, 13, 18     slot 4: 1, 9, 17
  *   slot 1: 2, 10, 23     slot 5: 6, 14, 19
@@ -32,11 +33,13 @@ namespace {
 using itch::BuySellIndicator;
 
 constexpr std::size_t kSmallCapacity = 8;
+constexpr uint16_t kLocate = 7;
 
-// Inserts each ref with price = ref * 10, shares = 100, buy side.
+// Inserts each ref with price = ref * 10, shares = 100, locate kLocate, buy
+// side.
 void InsertAll(book::OrderTable& table, std::initializer_list<uint64_t> refs) {
   for (const uint64_t ref : refs) {
-    table.Insert(ref, static_cast<uint32_t>(ref * 10), 100U,
+    table.Insert(ref, static_cast<uint32_t>(ref * 10), 100U, kLocate,
                  BuySellIndicator::kBuy);
   }
 }
@@ -78,19 +81,20 @@ TEST(OrderTableTest, GetOnEmptyTableReturnsNothing) {
 
 TEST(OrderTableTest, InsertThenGetReturnsAllFields) {
   book::OrderTable table{kSmallCapacity};
-  table.Insert(42, 1'234'500U, 300U, BuySellIndicator::kSell);
+  table.Insert(42, 1'234'500U, 300U, 13U, BuySellIndicator::kSell);
 
   const auto entry = table.Get(42);
   ASSERT_TRUE(entry.has_value());
   EXPECT_EQ(entry->reference_number, 42U);
   EXPECT_EQ(entry->price, 1'234'500U);
   EXPECT_EQ(entry->shares, 300U);
+  EXPECT_EQ(entry->stock_locate, 13U);
   EXPECT_EQ(entry->buy_sell_indicator, BuySellIndicator::kSell);
 }
 
 TEST(OrderTableTest, GetMissingRefInNonEmptyTableReturnsNothing) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 12});  // cluster at slots 3-4
+  InsertAll(table, {4, 12});                // cluster at slots 3-4
   EXPECT_FALSE(table.Get(25).has_value());  // home 3, probes past the cluster
   EXPECT_FALSE(table.Get(1).has_value());   // home 4, lands inside it
 }
@@ -98,20 +102,20 @@ TEST(OrderTableTest, GetMissingRefInNonEmptyTableReturnsNothing) {
 TEST(OrderTableTest, InsertDuplicateRefThrows) {
   book::OrderTable table{kSmallCapacity};
   InsertAll(table, {42});
-  EXPECT_THROW(table.Insert(42, 1U, 1U, BuySellIndicator::kBuy),
+  EXPECT_THROW(table.Insert(42, 1U, 1U, kLocate, BuySellIndicator::kBuy),
                std::runtime_error);
 }
 
 TEST(OrderTableTest, InsertDuplicateDisplacedRefThrows) {
   book::OrderTable table{kSmallCapacity};
   InsertAll(table, {4, 12});  // 12 is displaced to slot 4
-  EXPECT_THROW(table.Insert(12, 1U, 1U, BuySellIndicator::kBuy),
+  EXPECT_THROW(table.Insert(12, 1U, 1U, kLocate, BuySellIndicator::kBuy),
                std::runtime_error);
 }
 
 TEST(OrderTableTest, InsertRefZeroThrows) {
   book::OrderTable table{kSmallCapacity};
-  EXPECT_THROW(table.Insert(0, 1U, 1U, BuySellIndicator::kBuy),
+  EXPECT_THROW(table.Insert(0, 1U, 1U, kLocate, BuySellIndicator::kBuy),
                std::runtime_error);
 }
 
@@ -148,7 +152,7 @@ TEST(OrderTableTest, ReduceRefZeroThrows) {
 
 TEST(OrderTableTest, DeleteReturnsEntryAndRemovesIt) {
   book::OrderTable table{kSmallCapacity};
-  table.Insert(42, 500U, 300U, BuySellIndicator::kSell);
+  table.Insert(42, 500U, 300U, kLocate, BuySellIndicator::kSell);
 
   const book::OrderEntry deleted = table.Delete(42);
   EXPECT_EQ(deleted.reference_number, 42U);
@@ -251,7 +255,7 @@ TEST(OrderTableTest, DeleteShiftsEntriesWhoseHomeIsBeforeHoleAcrossWrap) {
 
 TEST(OrderTableTest, ReducePartiallyReturnsEntryAfterReduction) {
   book::OrderTable table{kSmallCapacity};
-  table.Insert(42, 500U, 300U, BuySellIndicator::kBuy);
+  table.Insert(42, 500U, 300U, kLocate, BuySellIndicator::kBuy);
 
   const book::OrderEntry reduced = table.Reduce(42, 100U);
   EXPECT_EQ(reduced.shares, 200U);
@@ -265,7 +269,7 @@ TEST(OrderTableTest, ReducePartiallyReturnsEntryAfterReduction) {
 
 TEST(OrderTableTest, ReduceToZeroRemovesOrder) {
   book::OrderTable table{kSmallCapacity};
-  table.Insert(42, 500U, 300U, BuySellIndicator::kSell);
+  table.Insert(42, 500U, 300U, kLocate, BuySellIndicator::kSell);
 
   const book::OrderEntry reduced = table.Reduce(42, 300U);
   EXPECT_EQ(reduced.shares, 0U);
@@ -283,7 +287,7 @@ TEST(OrderTableTest, ReduceToZeroBackwardShifts) {
 
 TEST(OrderTableTest, ReduceMoreThanHeldThrowsAndKeepsOrder) {
   book::OrderTable table{kSmallCapacity};
-  table.Insert(42, 500U, 300U, BuySellIndicator::kBuy);
+  table.Insert(42, 500U, 300U, kLocate, BuySellIndicator::kBuy);
 
   EXPECT_THROW(static_cast<void>(table.Reduce(42, 301U)), std::runtime_error);
   const auto entry = table.Get(42);
@@ -303,7 +307,7 @@ TEST(OrderTableTest, GrowsAndKeepsAllEntries) {
   book::OrderTable table{2};
   for (uint64_t ref = 1; ref <= 1000; ++ref) {
     table.Insert(ref, static_cast<uint32_t>(ref * 10),
-                 static_cast<uint32_t>(ref), BuySellIndicator::kBuy);
+                 static_cast<uint32_t>(ref), kLocate, BuySellIndicator::kBuy);
   }
   for (uint64_t ref = 1; ref <= 1000; ++ref) {
     const auto entry = table.Get(ref);
@@ -316,7 +320,7 @@ TEST(OrderTableTest, GrowsAndKeepsAllEntries) {
 TEST(OrderTableTest, DeleteWorksAfterGrowth) {
   book::OrderTable table{2};
   for (uint64_t ref = 1; ref <= 1000; ++ref) {
-    table.Insert(ref, static_cast<uint32_t>(ref * 10), 100U,
+    table.Insert(ref, static_cast<uint32_t>(ref * 10), 100U, kLocate,
                  BuySellIndicator::kBuy);
   }
   for (uint64_t ref = 1; ref <= 1000; ref += 2) {
@@ -347,14 +351,16 @@ TEST(OrderTableTest, MatchesReferenceMapUnderRandomOperations) {
       case 0: {  // Insert
         const uint32_t shares = shares_dist(rng);
         if (present) {
-          ASSERT_THROW(table.Insert(ref, 1U, shares, BuySellIndicator::kBuy),
-                       std::runtime_error);
+          ASSERT_THROW(
+              table.Insert(ref, 1U, shares, kLocate, BuySellIndicator::kBuy),
+              std::runtime_error);
         } else {
-          table.Insert(ref, static_cast<uint32_t>(ref), shares,
+          table.Insert(ref, static_cast<uint32_t>(ref), shares, kLocate,
                        BuySellIndicator::kSell);
           model[ref] = {.reference_number = ref,
                         .price = static_cast<uint32_t>(ref),
                         .shares = shares,
+                        .stock_locate = kLocate,
                         .buy_sell_indicator = BuySellIndicator::kSell};
         }
         break;

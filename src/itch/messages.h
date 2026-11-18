@@ -49,6 +49,13 @@ inline constexpr std::size_t kMaxMessageLength =
 
 enum class BuySellIndicator : uint8_t { kBuy = 'B', kSell = 'S' };
 
+enum class TradingState : uint8_t {
+  kHalted = 'H',
+  kPaused = 'P',
+  kQuotation = 'Q',
+  kTrading = 'T'
+};
+
 // For message type "R"
 struct StockDirectoryMessage {
   uint16_t stock_locate;
@@ -98,6 +105,13 @@ struct ReplaceOrderMessage {
   uint32_t shares;
   uint32_t price;
   uint16_t stock_locate;
+};
+
+// For message types "H"
+struct TradingActionMessage {
+  uint64_t timestamp;
+  uint16_t stock_locate;
+  TradingState state;
 };
 }  // namespace itch
 
