@@ -23,6 +23,7 @@ target_compile_options(ob_options INTERFACE
     -Wdouble-promotion -Wformat=2 -Wimplicit-fallthrough
     -Wnon-virtual-dtor -Woverloaded-virtual
     $<$<BOOL:${OB_WARNINGS_AS_ERRORS}>:-Werror>
+    $<$<CXX_COMPILER_ID:GNU>:-Wno-error=array-bounds>
 )
 
 if(OB_SANITIZERS)

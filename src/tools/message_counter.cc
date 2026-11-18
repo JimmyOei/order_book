@@ -44,13 +44,16 @@ class CounterHandler {
   }
 
   void PrintCounts() const {
+    uint64_t total_count = 0;
     for (std::size_t i = 0; i < 256; i++) {
       if (counts_[i] > 0) {
         std::cout << i << " (" << static_cast<char>(i) << ")" << ": "
                   << counts_[i] << '\n';
+        total_count += counts_[i];
       }
     }
 
+    std::cout << "Total Count: " << total_count << '\n';
     std::cout << "Add Orders: " << add_order_counts_ << '\n';
     std::cout << "Execute Orders: " << execute_order_counts_ << '\n';
     std::cout << "Cancel Orders: " << cancel_order_counts_ << '\n';
@@ -60,7 +63,7 @@ class CounterHandler {
     std::cout << "Max Ref: " << max_ref_ << '\n';
     std::cout
         << "Peak Live Count: " << peak_live_count_
-        << "(Note, E/C types are not accounted for, this is an upper bound)"
+        << " (Note, E/C types are not accounted for. This is an upper bound)"
         << '\n';
   }
 

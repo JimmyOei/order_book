@@ -86,16 +86,28 @@ To suppress a single finding, put a justification comment and
 
 ## Experiments
 
+The sample `12302019.NASDAQ_ITCH50` has 268,744,780 messages.
+
 ### Timing Message Counter
 
-| Command                           | real   | user   | sys   |
-|-----------------------------------|--------|--------|-------|
-| `counter 12302019.NASDAQ_ITCH50` (run 1)                 | 10.3 s | 2.5 s  | 4.8 s |
-| `counter 12302019.NASDAQ_ITCH50` (run 2)                 | 9.2 s  | 2.4 s  | 3.7 s |
+| Command                           | real   | user   | sys   | ns/msg (user) |
+|-----------------------------------|--------|--------|-------|---------------|
+| `counter 12302019.NASDAQ_ITCH50` (run 1)                 | 10.3 s | 2.5 s  | 4.8 s | 9.3           |
+| `counter 12302019.NASDAQ_ITCH50` (run 2)                 | 9.2 s  | 2.4 s  | 3.7 s | 8.9           |
 
 ### Timing all-symbols Order Book
 
-| Command                           | real   | user   | sys   |
-|-----------------------------------|--------|--------|-------|
-| `orderbook 12302019.NASDAQ_ITCH50 AAPL`              | 38.9 s | 32.7 s | 5.9 s |
-| `orderbook 12302019.NASDAQ_ITCH50 MSFT`              | 41.1 s | 35.8 s | 5.3 s |
+| Command                           | real   | user   | sys   | ns/msg (user) |
+|-----------------------------------|--------|--------|-------|---------------|
+| `orderbook 12302019.NASDAQ_ITCH50 AAPL`              | 38.9 s | 32.7 s | 5.9 s | 121.7         |
+| `orderbook 12302019.NASDAQ_ITCH50 MSFT`              | 41.1 s | 35.8 s | 5.3 s | 133.2         |
+
+### perf stat
+
+`perf stat -e cycles,instructions,cache-misses <tool> 12302019.NASDAQ_ITCH50 [AAPL]`
+
+| Tool                   | cycles | instructions | IPC  | cache-misses |
+|------------------------|--------|--------------|------|--------------|
+| `counter`              | 8.5 B  | 11.1 B       | 1.30 | 25 M         |
+| `orderbook AAPL`       | 122.5 B| 69.8 B       | 0.57 | 1.79 B       |
+| difference (book only) | 114.0 B| 58.7 B       | 0.51 | 1.76 B       |
