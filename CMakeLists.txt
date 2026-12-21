@@ -63,6 +63,12 @@ add_executable(booksnapshot src/tools/book_snapshot.cc)
 target_link_libraries(booksnapshot PRIVATE ob_options)
 target_include_directories(booksnapshot PRIVATE src)
 
+# Benchmark: times parser / parser + book on an in-memory slice of an ITCH
+# file. Use the release preset; timings from debug (sanitizers) are meaningless.
+add_executable(book_bench bench/book_bench.cc)
+target_link_libraries(book_bench PRIVATE ob_options)
+target_include_directories(book_bench PRIVATE src)
+
 enable_testing()
 
 # ---------------------------------------------------------------------------

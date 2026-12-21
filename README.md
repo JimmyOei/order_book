@@ -99,21 +99,29 @@ To suppress a single finding, put a justification comment and
 
 The sample `12302019.NASDAQ_ITCH50` has 268,744,780 messages.
 
-### Timing Message Counter
+### Benchmark
 
-| Command                           | real   | user   | sys   | ns/msg (user) |
-|-----------------------------------|--------|--------|-------|---------------|
-| `counter 12302019.NASDAQ_ITCH50` (run 1)                 | 10.3 s | 2.5 s  | 4.8 s | 9.3           |
-| `counter 12302019.NASDAQ_ITCH50` (run 2)                 | 9.2 s  | 2.4 s  | 3.7 s | 8.9           |
+`bench/book_bench.cc` loads a slice of the file into memory, then times these layers separately:
 
-### Timing all-symbols Order Book
+- **Message only**: split the stream into messages (no decoding)
+- **Parsing**: + decode every order message
+- **Order book**: + update the order table and price levels
 
-| Command                           | real   | user   | sys   | ns/msg (user) |
-|-----------------------------------|--------|--------|-------|---------------|
-| `orderbook 12302019.NASDAQ_ITCH50 AAPL`              | 38.9 s | 32.7 s | 5.9 s | 121.7         |
-| `orderbook 12302019.NASDAQ_ITCH50 MSFT`              | 41.1 s | 35.8 s | 5.3 s | 133.2         |
+```sh
+cmake --build --preset release --target book_bench
+./build/release/book_bench data/12302019.NASDAQ_ITCH50 [runs=10] [bytes=2147483648]
+```
+Slice: first 2 GiB = 69,406,748 messages, 04:00 to
+10:29. 10 runs each.
 
-### perf stat
+#### Baseline (git 9bcbd30c3f6f46aeb2e8bacf1e2dd1deede90e9a)
+| Row          | median ns/msg | min    | max     | spread |
+|--------------|---------------|--------|---------|--------|
+| Message only | 2.80          | 2.78   | 2.93    | 5.7 %  |
+| Parsing      | 9.84          | 9.79   | 10.17   | 3.9 %  |
+| Order book   | 98.59         | 96.36  | 105.61  | 9.6 %  |
+
+### perf stat (full day, whole program)
 
 `perf stat -e cycles,instructions,cache-misses <tool> 12302019.NASDAQ_ITCH50 [AAPL]`
 
