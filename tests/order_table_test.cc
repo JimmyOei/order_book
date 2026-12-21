@@ -4,13 +4,12 @@
  * Unit tests for book::OrderTable.
  *
  * Layout tests use a capacity-8 table (grows at 6 entries, so they stay at 5
- * or fewer). Home slots for capacity 8, i.e. Hash(ref) = (ref * 2^64/phi) >>
- * 61:
+ * or fewer). Home slots for capacity 8, i.e. Hash(ref) = ref & 7:
  *
- *   slot 0: 5, 13, 18     slot 4: 1, 9, 17
- *   slot 1: 2, 10, 23     slot 5: 6, 14, 19
- *   slot 2: 7, 15, 20     slot 6: 3, 11, 24
- *   slot 3: 4, 12, 25     slot 7: 8, 16, 21
+ *   slot 0: 8, 16, 24     slot 4: 4, 12, 20
+ *   slot 1: 1,  9, 17     slot 5: 5, 13, 21
+ *   slot 2: 2, 10, 18     slot 6: 6, 14, 22
+ *   slot 3: 3, 11, 19     slot 7: 7, 15, 23
  *
  * Inserting in a fixed order then gives a known slot layout, so each test can
  * set up an exact cluster and check that delete keeps every entry findable.
@@ -94,9 +93,9 @@ TEST(OrderTableTest, InsertThenGetReturnsAllFields) {
 
 TEST(OrderTableTest, GetMissingRefInNonEmptyTableReturnsNothing) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 12});                // cluster at slots 3-4
-  EXPECT_FALSE(table.Get(25).has_value());  // home 3, probes past the cluster
-  EXPECT_FALSE(table.Get(1).has_value());   // home 4, lands inside it
+  InsertAll(table, {3, 11});                // cluster at slots 3-4
+  EXPECT_FALSE(table.Get(19).has_value());  // home 3, probes past the cluster
+  EXPECT_FALSE(table.Get(4).has_value());   // home 4, lands inside it
 }
 
 TEST(OrderTableTest, InsertDuplicateRefThrows) {
@@ -108,8 +107,8 @@ TEST(OrderTableTest, InsertDuplicateRefThrows) {
 
 TEST(OrderTableTest, InsertDuplicateDisplacedRefThrows) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 12});  // 12 is displaced to slot 4
-  EXPECT_THROW(table.Insert(12, 1U, 1U, kLocate, BuySellIndicator::kBuy),
+  InsertAll(table, {3, 11});  // 11 is displaced to slot 4
+  EXPECT_THROW(table.Insert(11, 1U, 1U, kLocate, BuySellIndicator::kBuy),
                std::runtime_error);
 }
 
@@ -121,14 +120,14 @@ TEST(OrderTableTest, InsertRefZeroThrows) {
 
 TEST(OrderTableTest, CollidingRefsAreAllFound) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 12, 25});  // all home 3 -> slots 3, 4, 5
-  ExpectAllFound(table, {4, 12, 25});
+  InsertAll(table, {3, 11, 19});  // all home 3 -> slots 3, 4, 5
+  ExpectAllFound(table, {3, 11, 19});
 }
 
 TEST(OrderTableTest, ProbeWrapsPastLastSlot) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {8, 16, 21});  // all home 7 -> slots 7, 0, 1
-  ExpectAllFound(table, {8, 16, 21});
+  InsertAll(table, {7, 15, 23});  // all home 7 -> slots 7, 0, 1
+  ExpectAllFound(table, {7, 15, 23});
 }
 
 // Ref 0 is the empty marker, so it must never match an empty slot.
@@ -164,7 +163,7 @@ TEST(OrderTableTest, DeleteReturnsEntryAndRemovesIt) {
 
 TEST(OrderTableTest, DeleteMissingRefThrows) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4});
+  InsertAll(table, {4});  // 12 has home 4 too, so this probes past ref 4
   EXPECT_THROW(static_cast<void>(table.Delete(12)), std::runtime_error);
 }
 
@@ -177,7 +176,7 @@ TEST(OrderTableTest, DeleteTwiceThrows) {
 
 TEST(OrderTableTest, DeletedRefCanBeInsertedAgain) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 12});
+  InsertAll(table, {4, 12});  // both home 4 -> slots 4, 5
   static_cast<void>(table.Delete(4));
   InsertAll(table, {4});
   ExpectAllFound(table, {4, 12});
@@ -187,68 +186,68 @@ TEST(OrderTableTest, DeletedRefCanBeInsertedAgain) {
 
 TEST(OrderTableTest, DeleteHeadOfClusterKeepsRestFindable) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {2, 10});  // both home 1 -> slots 1, 2
+  InsertAll(table, {2, 10});  // both home 2 -> slots 2, 3
   static_cast<void>(table.Delete(2));
   ExpectAllFound(table, {10});
 }
 
 TEST(OrderTableTest, DeleteMiddleOfClusterKeepsRestFindable) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 12, 25});  // all home 3 -> slots 3, 4, 5
-  static_cast<void>(table.Delete(12));
-  ExpectAllFound(table, {4, 25});
-  EXPECT_FALSE(table.Get(12).has_value());
+  InsertAll(table, {3, 11, 19});  // all home 3 -> slots 3, 4, 5
+  static_cast<void>(table.Delete(11));
+  ExpectAllFound(table, {3, 19});
+  EXPECT_FALSE(table.Get(11).has_value());
 }
 
-// Slot 3: ref 4 (home 3), slot 4: ref 1 (home 4), slot 5: ref 12 (home 3).
-// Deleting ref 4 must skip ref 1 (already home) and still move ref 12 back.
+// Slot 3: ref 3 (home 3), slot 4: ref 4 (home 4), slot 5: ref 11 (home 3).
+// Deleting ref 3 must skip ref 4 (already home) and still move ref 11 back.
 TEST(OrderTableTest, DeleteSkipsEntryAtHomeAndShiftsLaterOne) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 1, 12});
-  static_cast<void>(table.Delete(4));
-  ExpectAllFound(table, {1, 12});
+  InsertAll(table, {3, 4, 11});
+  static_cast<void>(table.Delete(3));
+  ExpectAllFound(table, {4, 11});
 }
 
-// Same layout: after the shift, ref 12 must exist exactly once. A leftover
+// Same layout: after the shift, ref 11 must exist exactly once. A leftover
 // copy in its old slot would still be found after deleting it.
 TEST(OrderTableTest, ShiftedEntryIsNotDuplicated) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 1, 12});
-  static_cast<void>(table.Delete(4));
-  static_cast<void>(table.Delete(12));
-  EXPECT_FALSE(table.Get(12).has_value());
-  ExpectAllFound(table, {1});
+  InsertAll(table, {3, 4, 11});
+  static_cast<void>(table.Delete(3));
+  static_cast<void>(table.Delete(11));
+  EXPECT_FALSE(table.Get(11).has_value());
+  ExpectAllFound(table, {4});
 }
 
-// Slot 7: ref 8 (home 7), slot 0: ref 16 (home 7), slot 1: ref 5 (home 0).
-// Deleting ref 8 moves both back across the wrap.
+// Slot 7: ref 7 (home 7), slot 0: ref 15 (home 7), slot 1: ref 8 (home 0).
+// Deleting ref 7 moves both back across the wrap.
 TEST(OrderTableTest, DeleteShiftsBackAcrossWrap) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {8, 16, 5});
-  static_cast<void>(table.Delete(8));
-  ExpectAllFound(table, {16, 5});
+  InsertAll(table, {7, 15, 8});
+  static_cast<void>(table.Delete(7));
+  ExpectAllFound(table, {15, 8});
 }
 
-// Slot 7: ref 8 (home 7), slot 0: ref 5 (home 0), slot 1: ref 13 (home 0).
+// Slot 7: ref 7 (home 7), slot 0: ref 8 (home 0), slot 1: ref 16 (home 0).
 // The hole at 7 is before both homes, so neither may move.
 TEST(OrderTableTest, DeleteDoesNotShiftEntryBeforeItsHomeAcrossWrap) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {8, 5, 13});
-  static_cast<void>(table.Delete(8));
-  ExpectAllFound(table, {5, 13});
+  InsertAll(table, {7, 8, 16});
+  static_cast<void>(table.Delete(7));
+  ExpectAllFound(table, {8, 16});
 
-  static_cast<void>(table.Delete(5));  // now 13 moves from slot 1 to 0
-  ExpectAllFound(table, {13});
+  static_cast<void>(table.Delete(8));  // now 16 moves from slot 1 to 0
+  ExpectAllFound(table, {16});
 }
 
-// Slot 6: ref 3, slot 7: ref 8, slot 0: ref 11, slot 1: ref 24.
-// Homes: 3 -> 6, 8 -> 7, 11 -> 6, 24 -> 6. Deleting ref 8 (hole at 7) must
-// move ref 11 and then ref 24, whose paths both start at 6.
+// Slot 6: ref 6, slot 7: ref 7, slot 0: ref 14, slot 1: ref 22.
+// Homes: 6 -> 6, 7 -> 7, 14 -> 6, 22 -> 6. Deleting ref 7 (hole at 7) must
+// move ref 14 and then ref 22, whose paths both start at 6.
 TEST(OrderTableTest, DeleteShiftsEntriesWhoseHomeIsBeforeHoleAcrossWrap) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {3, 8, 11, 24});
-  static_cast<void>(table.Delete(8));
-  ExpectAllFound(table, {3, 11, 24});
+  InsertAll(table, {6, 7, 14, 22});
+  static_cast<void>(table.Delete(7));
+  ExpectAllFound(table, {6, 14, 22});
 }
 
 // Reduce
@@ -280,9 +279,9 @@ TEST(OrderTableTest, ReduceToZeroRemovesOrder) {
 
 TEST(OrderTableTest, ReduceToZeroBackwardShifts) {
   book::OrderTable table{kSmallCapacity};
-  InsertAll(table, {4, 1, 12});  // same layout as the skip test
-  static_cast<void>(table.Reduce(4, 100U));
-  ExpectAllFound(table, {1, 12});
+  InsertAll(table, {3, 4, 11});  // same layout as the skip test
+  static_cast<void>(table.Reduce(3, 100U));
+  ExpectAllFound(table, {4, 11});
 }
 
 TEST(OrderTableTest, ReduceMoreThanHeldThrowsAndKeepsOrder) {
