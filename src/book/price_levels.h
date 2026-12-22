@@ -94,12 +94,33 @@ class PriceLevels {
       }
     };
 
+    // Exponential search
     std::size_t idx = prices_.size();
+    std::size_t prev_idx = idx;
+    std::size_t step = 1;
     while (idx > 0 && is_better(prices_[idx - 1].price, price)) {
-      idx--;
+      prev_idx = idx;
+      if (step >= idx) {
+        idx = 0;
+        break;
+      }
+      idx = idx - step;
+      step = step << 1;
     }
 
-    return idx;
+    std::size_t lo = idx;
+    std::size_t hi = prev_idx;
+    while (lo < hi) {
+      std::size_t mid = lo + (hi - lo) / 2;
+
+      if (is_better(prices_[mid].price, price)) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+
+    return lo;
   };
 };
 }  // namespace book

@@ -132,6 +132,16 @@ Fibonacci hashing scattered new orders over the whole table. But refs arrive in 
 
 24% faster than the baseline (98.59).
 
+#### Optimisation 2: exponential search in price levels
+
+Found that finding index of price level or index to insert price level at is mostly at the end, but the cases where it is deep take lots of compute time. So, changed the search to exponential search to make deeper searches cheaper, while maintaining performance for shallower searches.
+
+| Row        | median ns/msg | min   | max   | spread |
+|------------|---------------|-------|-------|--------|
+| Order book | 67.80         | 66.48 | 73.92 | 11.20 %|
+
+31% faster than the baseline (98.59).
+
 ### perf stat (full day, whole program)
 
 `perf stat -e cycles,instructions,cache-misses <tool> 12302019.NASDAQ_ITCH50 [AAPL]`
@@ -147,3 +157,4 @@ Fibonacci hashing scattered new orders over the whole table. But refs arrive in 
 |------------------------|--------|--------------|------|--------------|
 | base `orderbook AAPL`       | 122.5 B| 69.8 B       | 0.57 | 1.79 B       |
 | opt. 1 (identity hash) | 94.3 B (-23%) | 68.9 B (-1%) | 0.73 (+28%) | 1.45 B (-19%) |
+| opt. 2 (exponential search) | 89.9 B (-27%) | 62.6 B (-10%) | 0.70 (+23%) | 1.52 B (-15%) | 
