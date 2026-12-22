@@ -142,6 +142,16 @@ Found that finding index of price level or index to insert price level at is mos
 
 31% faster than the baseline (98.59).
 
+#### Optimisation 3: prefetching order messages
+
+In the buffer that is parsed we can prefetch next Kth message's slot in the order book to reduce the load time from memory to the CPU cache.
+
+| Row        | median ns/msg | min   | max   | spread |
+|------------|---------------|-------|-------|--------|
+| Order book | 54.58         | 54.03 | 57.73 | 6.85 % |
+
+45% faster than the baseline (98.59).
+
 ### perf stat (full day, whole program)
 
 `perf stat -e cycles,instructions,cache-misses <tool> 12302019.NASDAQ_ITCH50 [AAPL]`
@@ -153,8 +163,9 @@ Found that finding index of price level or index to insert price level at is mos
 | difference (book only) | 114.0 B| 58.7 B       | 0.51 | 1.76 B       |
 
 #### perf stat on optimizations
-| Tool                   | cycles | instructions | IPC  | cache-misses |
-|------------------------|--------|--------------|------|--------------|
-| base `orderbook AAPL`       | 122.5 B| 69.8 B       | 0.57 | 1.79 B       |
-| opt. 1 (identity hash) | 94.3 B (-23%) | 68.9 B (-1%) | 0.73 (+28%) | 1.45 B (-19%) |
-| opt. 2 (exponential search) | 89.9 B (-27%) | 62.6 B (-10%) | 0.70 (+23%) | 1.52 B (-15%) | 
+| Tool                        | cycles        | instructions  | IPC         | cache-misses  |
+|-----------------------------|---------------|---------------|-------------|---------------|
+| baseline `orderbook AAPL`   | 122.5 B       | 69.8 B        | 0.57        | 1.79 B        |
+| opt. 1 (identity hash)      | 94.3 B (-23%) | 68.9 B (-1%)  | 0.73 (+28%) | 1.45 B (-19%) |
+| opt. 2 (exponential search) | 89.9 B (-27%) | 62.6 B (-10%) | 0.70 (+23%) | 1.52 B (-15%) |
+| opt. 3 (prefetch, K=4)      | 79.7 B (-35%) | 68.6 B (-2%)  | 0.86 (+51%) | 1.46 B (-18%) | 

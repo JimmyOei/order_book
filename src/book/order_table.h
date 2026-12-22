@@ -42,6 +42,10 @@ class OrderTable {
     orders_.resize(capacity);
   }
 
+  void Prefetch(uint64_t reference_number) {
+    __builtin_prefetch(&orders_[Hash(reference_number)], 1, 3);
+  }
+
   void Insert(uint64_t reference_number, uint32_t price, uint32_t shares,
               uint16_t stock_locate,
               itch::BuySellIndicator buy_sell_indicator) {

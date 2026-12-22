@@ -49,6 +49,10 @@ class InvariantChecker {
   InvariantChecker(book::OrderBookHandler& order_book, uint64_t audit_interval)
       : order_book_(order_book), audit_interval_(audit_interval) {}
 
+  void OnPrefetchOrder(uint64_t reference_number) {
+    order_book_.OnPrefetchOrder(reference_number);
+  }
+
   void OnAddOrderMessage(const itch::AddOrderMessage& message) {
     order_book_.OnAddOrderMessage(message);
     AfterMessage(message.stock_locate, message.timestamp);

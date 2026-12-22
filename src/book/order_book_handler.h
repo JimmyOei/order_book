@@ -30,6 +30,10 @@ class OrderBookHandler {
       std::size_t order_table_capacity = kOrderTableCapacity)
       : order_table_(order_table_capacity), books_(UINT16_MAX + 1) {}
 
+  void OnPrefetchOrder(const std::uint64_t reference_number) {
+    order_table_.Prefetch(reference_number);
+  }
+
   void OnAddOrderMessage(const itch::AddOrderMessage& message) {
     order_table_.Insert(message.reference_number, message.price, message.shares,
                         message.stock_locate, message.buy_sell_indicator);
