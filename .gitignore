@@ -70,3 +70,5 @@ Testing/
 # Project specific
 NOTES.md
 data/
+# perf profiles (binary, machine-specific)
+perf.data*

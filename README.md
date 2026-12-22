@@ -121,6 +121,17 @@ Slice: first 2 GiB = 69,406,748 messages, 04:00 to
 | Parsing      | 9.84          | 9.79   | 10.17   | 3.9 %  |
 | Order book   | 98.59         | 96.36  | 105.61  | 9.6 %  |
 
+#### Optimisation 1: identity hash in the order table
+
+Fibonacci hashing scattered new orders over the whole table. But refs arrive in 4 streams that each increase sequentially, so hashing with
+`hash = ref & mask` puts each stream's new orders in nearby slots.
+
+| Row        | median ns/msg | min   | max   | spread |
+|------------|---------------|-------|-------|--------|
+| Order book | 74.77         | 73.87 | 76.55 | 3.6 %  |
+
+24% faster than the baseline (98.59).
+
 ### perf stat (full day, whole program)
 
 `perf stat -e cycles,instructions,cache-misses <tool> 12302019.NASDAQ_ITCH50 [AAPL]`
@@ -130,3 +141,9 @@ Slice: first 2 GiB = 69,406,748 messages, 04:00 to
 | `counter`              | 8.5 B  | 11.1 B       | 1.30 | 25 M         |
 | `orderbook AAPL`       | 122.5 B| 69.8 B       | 0.57 | 1.79 B       |
 | difference (book only) | 114.0 B| 58.7 B       | 0.51 | 1.76 B       |
+
+#### perf stat on optimizations
+| Tool                   | cycles | instructions | IPC  | cache-misses |
+|------------------------|--------|--------------|------|--------------|
+| base `orderbook AAPL`       | 122.5 B| 69.8 B       | 0.57 | 1.79 B       |
+| opt. 1 (identity hash) | 94.3 B (-23%) | 68.9 B (-1%) | 0.73 (+28%) | 1.45 B (-19%) |
