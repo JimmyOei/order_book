@@ -24,6 +24,9 @@ target_compile_options(ob_options INTERFACE
     -Wnon-virtual-dtor -Woverloaded-virtual
     $<$<BOOL:${OB_WARNINGS_AS_ERRORS}>:-Werror>
     $<$<CXX_COMPILER_ID:GNU>:-Wno-error=array-bounds>
+    # Same family: -Wstringop-overflow on the memmove inside inlined
+    # vector::insert in PriceLevels (paths GCC can't prove are unreachable).
+    $<$<CXX_COMPILER_ID:GNU>:-Wno-error=stringop-overflow>
 )
 
 if(OB_SANITIZERS)

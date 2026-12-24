@@ -79,6 +79,10 @@ class AllBooksPrinter {
   explicit AllBooksPrinter(book::OrderBookHandler& order_book)
       : order_book_(order_book), times_(SnapshotTimes()) {}
 
+  void OnPrefetchOrder(uint64_t reference_number) {
+    order_book_.OnPrefetchOrder(reference_number);
+  }
+
   void OnAddOrderMessage(const itch::AddOrderMessage& message) {
     BeforeMessage(message.timestamp);
     order_book_.OnAddOrderMessage(message);

@@ -29,8 +29,7 @@ static_assert(sizeof(OrderEntry) == 24);
 class OrderTable {
  public:
   explicit OrderTable(std::size_t capacity)
-      : shift_(CalculateShift(capacity)),
-        grow_capacity_(capacity - (capacity / 4)) {
+      : grow_capacity_(capacity - (capacity / 4)), index_mask_(capacity - 1) {
     if (!std::has_single_bit(capacity)) {
       throw std::runtime_error(
           "Cannot construct order table with a capacity that is not a power of "
@@ -41,6 +40,10 @@ class OrderTable {
           "Order table does not work for a capacity lower than 2.");
     }
     orders_.resize(capacity);
+  }
+
+  void Prefetch(uint64_t reference_number) {
+    __builtin_prefetch(&orders_[Hash(reference_number)], 1, 3);
   }
 
   void Insert(uint64_t reference_number, uint32_t price, uint32_t shares,
@@ -69,7 +72,7 @@ class OrderTable {
       std::size_t new_capacity = orders_.size() + orders_.size();
       std::vector<OrderEntry> orders_copy(new_capacity);
       std::swap(orders_copy, orders_);
-      shift_ = CalculateShift(new_capacity);
+      index_mask_ = new_capacity - 1;
       grow_capacity_ = new_capacity - (new_capacity / 4);
 
       for (const auto& order : orders_copy) {
@@ -151,17 +154,14 @@ class OrderTable {
 
  private:
   static constexpr uint64_t kGoldenRatio64 = 11400714819323198485ULL;
-  uint32_t shift_;
   std::size_t active_slots_ = 0;
   std::size_t grow_capacity_;
   std::vector<OrderEntry> orders_;
-
-  static uint32_t CalculateShift(std::size_t capacity) {
-    return 64 - static_cast<uint32_t>(std::countr_zero(capacity));
-  }
+  std::size_t index_mask_ = 0;
 
   [[nodiscard]] std::uint64_t Hash(uint64_t key) const {
-    return (key * kGoldenRatio64) >> shift_;
+    // We assume refs are come in sequential streams
+    return key & index_mask_;
   }
 
   [[nodiscard]] std::size_t FindIndex(uint64_t reference_number) const {
@@ -169,7 +169,7 @@ class OrderTable {
 
     while (orders_[index].reference_number != reference_number &&
            orders_[index].reference_number != 0) {
-      index = (index + 1) & (orders_.size() - 1);
+      index = (index + 1) & index_mask_;
     }
 
     return index;
@@ -177,25 +177,20 @@ class OrderTable {
 
   void EraseOrder(std::size_t index) {
     std::size_t gap_index = index;
-    index++;
-    if (index == orders_.size()) {
-      index = 0;
-    }
+    index = (index + 1) & index_mask_;
 
     // Backward shift
     while (orders_[index].reference_number != 0) {
       std::uint64_t hash = Hash(orders_[index].reference_number);
-      std::size_t distance_hash_to_index =
-          (index - hash) & (orders_.size() - 1);
-      std::size_t distance_gap_to_index =
-          (index - gap_index) & (orders_.size() - 1);
+      std::size_t distance_hash_to_index = (index - hash) & index_mask_;
+      std::size_t distance_gap_to_index = (index - gap_index) & index_mask_;
 
       if (distance_gap_to_index <= distance_hash_to_index) {
         orders_[gap_index] = orders_[index];
         gap_index = index;
       }
 
-      index = (index + 1) & (orders_.size() - 1);
+      index = (index + 1) & index_mask_;
     }
     orders_[gap_index].reference_number = 0;
     active_slots_--;

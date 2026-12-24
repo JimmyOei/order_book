@@ -15,6 +15,8 @@
 #include "itch/messages.h"
 
 namespace itch {
+constexpr std::size_t kMessagesFetchAhead = 4;
+
 template <typename Handler>
 class Parser {
  public:
@@ -34,7 +36,7 @@ class Parser {
         size--;
       }
 
-      const uint16_t message_size = ReadBe16(&buf_remainder_[0]);
+      const std::uint16_t message_size = ReadBe16(&buf_remainder_[0]);
       if (message_size > kMaxMessageLength || message_size == 0) {
         throw std::runtime_error("Invalid message size.");
       }
@@ -55,6 +57,17 @@ class Parser {
       buf_remainder_size_ = 0;
     }
 
+    [[maybe_unused]] const unsigned char* ahead = buf;
+    [[maybe_unused]] const unsigned char* end = buf + size;
+    if constexpr (requires(const std::uint64_t ref) {
+                    handler_.OnPrefetchOrder(ref);
+                  }) {
+      for (std::size_t i = 0; i < kMessagesFetchAhead; i++) {
+        if (!StepAhead(ahead, end)) {
+          break;
+        }
+      }
+    }
     while (size > 0) {
       if (size == 1) {
         std::memcpy(buf_remainder_.data(), buf, size);
@@ -62,7 +75,7 @@ class Parser {
         break;
       }
 
-      const uint16_t message_size = ReadBe16(buf);
+      const std::uint16_t message_size = ReadBe16(buf);
       if (message_size > kMaxMessageLength || message_size == 0) {
         throw std::runtime_error("Invalid message size.");
       }
@@ -71,6 +84,12 @@ class Parser {
         std::memcpy(buf_remainder_.data(), buf, size);
         buf_remainder_size_ = size;
         break;
+      }
+
+      if constexpr (requires(const std::uint64_t ref) {
+                      handler_.OnPrefetchOrder(ref);
+                    }) {
+        StepAhead(ahead, end);
       }
 
       buf += 2;
@@ -214,6 +233,32 @@ class Parser {
       default:
         return;
     }
+  }
+
+  bool StepAhead(const unsigned char*& ahead, const unsigned char* end) {
+    if (ahead + 2 > end) {
+      return false;
+    }
+
+    const std::uint16_t message_size = ReadBe16(ahead);
+    if (message_size > kMaxMessageLength || message_size == 0) {
+      return false;
+    }
+
+    if (ahead + 2 + message_size > end) {
+      return false;
+    }
+
+    const unsigned char message_type = ahead[2];
+    if ('D' == message_type || 'X' == message_type || 'E' == message_type ||
+        'C' == message_type || 'U' == message_type || 'A' == message_type ||
+        'F' == message_type) {
+      const std::uint64_t reference_number = ReadBe64(ahead + 2 + 11);
+      handler_.OnPrefetchOrder(reference_number);
+    }
+
+    ahead += 2 + message_size;
+    return true;
   }
 };
 }  // namespace itch

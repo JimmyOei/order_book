@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -188,6 +189,41 @@ RecordingHandler ParseAll(const Bytes& input) {
 
 RecordingHandler ParseOne(const Bytes& body) { return ParseAll(Frame(body)); }
 
+// Returns `body` with its order reference (bytes 11-18) replaced by `ref`.
+Bytes WithRef(Bytes body, uint64_t ref) {
+  for (int i = 0; i < 8; ++i) {
+    body[static_cast<std::size_t>(11 + i)] =
+        static_cast<unsigned char>(ref >> (8 * (7 - i)));
+  }
+  return body;
+}
+
+// Also records prefetch hints, so the parser's look-ahead is compiled in.
+class PrefetchingHandler : public RecordingHandler {
+ public:
+  void OnPrefetchOrder(uint64_t reference_number) {
+    prefetched.push_back(reference_number);
+  }
+
+  std::vector<uint64_t> prefetched;
+};
+
+// More messages than the look-ahead distance, so both the warm-up and the
+// sliding window run. Refs increase; every order message (A F E C X D U) is
+// prefetched, other types are not.
+Bytes PrefetchInput() {
+  return Concat({Frame(WithRef(AddOrderBody('A'), 1)),
+                 Frame(OpaqueBody('S', 12)),
+                 Frame(WithRef(OrderDeleteBody(), 2)),
+                 Frame(WithRef(OrderCancelBody(), 3)),
+                 Frame(WithRef(OrderExecutedBody('E'), 4)),
+                 Frame(WithRef(OrderExecutedBody('C'), 5)),
+                 Frame(WithRef(OrderReplaceBody(), 6)),
+                 Frame(WithRef(AddOrderBody('F'), 7)),
+                 Frame(WithRef(OrderDeleteBody(), 8)),
+                 Frame(WithRef(OrderDeleteBody(), 9))});
+}
+
 TEST(TestHelpersTest, AppendBeWritesBytesInBigEndian) {
   Bytes out;
   AppendBe(out, 0x0102030405060708, 8);
@@ -340,6 +376,60 @@ TEST(ParserTest, ParsesSeveralMessagesInOneBuffer) {
   EXPECT_EQ(handler.add_orders.size(), 1U);
   EXPECT_EQ(handler.execute_orders.size(), 1U);
   EXPECT_EQ(handler.delete_orders.size(), 1U);
+}
+
+// Prefetch look-ahead
+
+TEST(ParserTest, PrefetchesRefOfEveryOrderMessage) {
+  const Bytes input = PrefetchInput();
+  PrefetchingHandler handler;
+  itch::Parser<PrefetchingHandler> parser{handler};
+  parser.Parse(input.data(), input.size());
+
+  EXPECT_EQ(handler.prefetched,
+            (std::vector<uint64_t>{1, 2, 3, 4, 5, 6, 7, 8, 9}));
+  EXPECT_EQ(handler.types,
+            (std::vector<unsigned char>{'A', 'S', 'D', 'X', 'E', 'C', 'U', 'F',
+                                        'D', 'D'}));
+}
+
+// The look-ahead must never read past a chunk, and must not change what is
+// decoded. Messages split across chunks may lose their prefetch; none may be
+// prefetched twice.
+TEST(ParserTest, PrefetchLookAheadIsSafeWhenSplitAtEveryOffset) {
+  const Bytes input = PrefetchInput();
+  for (std::size_t split = 0; split <= input.size(); ++split) {
+    SCOPED_TRACE(testing::Message() << "split at byte " << split);
+    // Separate allocations, so ASan flags any read past a chunk's end.
+    const Bytes first(input.begin(), input.begin() + static_cast<long>(split));
+    const Bytes second(input.begin() + static_cast<long>(split), input.end());
+    PrefetchingHandler handler;
+    itch::Parser<PrefetchingHandler> parser{handler};
+
+    parser.Parse(first.data(), first.size());
+    parser.Parse(second.data(), second.size());
+
+    EXPECT_FALSE(parser.HasPendingBytes());
+    EXPECT_EQ(handler.types.size(), 10U);
+    EXPECT_EQ(handler.delete_orders.size(), 3U);
+    EXPECT_TRUE(std::ranges::is_sorted(handler.prefetched));
+    EXPECT_EQ(std::ranges::adjacent_find(handler.prefetched),
+              handler.prefetched.end());
+    EXPECT_GE(handler.prefetched.size(), 7U);  // at most 2 lost at the split
+  }
+}
+
+// A corrupt length ahead must not throw from the look-ahead: the messages
+// before it are still decoded, then the main loop reports the bad length.
+TEST(ParserTest, CorruptLengthAheadIsReportedWhenReached) {
+  const Bytes input =
+      Concat({Frame(WithRef(OrderDeleteBody(), 2)), Bytes{0x00, 0x00}});
+  PrefetchingHandler handler;
+  itch::Parser<PrefetchingHandler> parser{handler};
+
+  EXPECT_THROW(parser.Parse(input.data(), input.size()), std::runtime_error);
+  ASSERT_EQ(handler.delete_orders.size(), 1U);
+  EXPECT_EQ(handler.prefetched, (std::vector<uint64_t>{2}));
 }
 
 TEST(ParserTest, ParsesInputSplitAtEveryOffset) {
