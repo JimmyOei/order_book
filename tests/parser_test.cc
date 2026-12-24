@@ -209,7 +209,8 @@ class PrefetchingHandler : public RecordingHandler {
 };
 
 // More messages than the look-ahead distance, so both the warm-up and the
-// sliding window run. Refs increase; only D/X/E/C/U look up an existing order.
+// sliding window run. Refs increase; every order message (A F E C X D U) is
+// prefetched, other types are not.
 Bytes PrefetchInput() {
   return Concat({Frame(WithRef(AddOrderBody('A'), 1)),
                  Frame(OpaqueBody('S', 12)),
@@ -379,13 +380,14 @@ TEST(ParserTest, ParsesSeveralMessagesInOneBuffer) {
 
 // Prefetch look-ahead
 
-TEST(ParserTest, PrefetchesRefOfEveryMessageThatLooksUpAnOrder) {
+TEST(ParserTest, PrefetchesRefOfEveryOrderMessage) {
   const Bytes input = PrefetchInput();
   PrefetchingHandler handler;
   itch::Parser<PrefetchingHandler> parser{handler};
   parser.Parse(input.data(), input.size());
 
-  EXPECT_EQ(handler.prefetched, (std::vector<uint64_t>{2, 3, 4, 5, 6, 8, 9}));
+  EXPECT_EQ(handler.prefetched,
+            (std::vector<uint64_t>{1, 2, 3, 4, 5, 6, 7, 8, 9}));
   EXPECT_EQ(handler.types,
             (std::vector<unsigned char>{'A', 'S', 'D', 'X', 'E', 'C', 'U', 'F',
                                         'D', 'D'}));
@@ -413,7 +415,7 @@ TEST(ParserTest, PrefetchLookAheadIsSafeWhenSplitAtEveryOffset) {
     EXPECT_TRUE(std::ranges::is_sorted(handler.prefetched));
     EXPECT_EQ(std::ranges::adjacent_find(handler.prefetched),
               handler.prefetched.end());
-    EXPECT_GE(handler.prefetched.size(), 5U);  // at most 2 lost at the split
+    EXPECT_GE(handler.prefetched.size(), 7U);  // at most 2 lost at the split
   }
 }
 

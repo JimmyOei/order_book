@@ -251,7 +251,8 @@ class Parser {
 
     const unsigned char message_type = ahead[2];
     if ('D' == message_type || 'X' == message_type || 'E' == message_type ||
-        'C' == message_type || 'U' == message_type) {
+        'C' == message_type || 'U' == message_type || 'A' == message_type ||
+        'F' == message_type) {
       const std::uint64_t reference_number = ReadBe64(ahead + 2 + 11);
       handler_.OnPrefetchOrder(reference_number);
     }

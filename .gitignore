@@ -72,3 +72,7 @@ NOTES.md
 data/
 # perf profiles (binary, machine-specific)
 perf.data*
+
+# Python reference check
+cpp.txt
+ref.txt
